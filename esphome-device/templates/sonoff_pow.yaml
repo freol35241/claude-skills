@@ -1,0 +1,131 @@
+# ESPHome Configuration for Sonoff POW R2
+#
+# Features:
+#   - Power, voltage, current monitoring via CSE7766
+#   - Energy tracking
+#   - Overcurrent protection (optional)
+
+substitutions:
+  device_name: workshop_power
+  friendly_name: "Workshop Power Monitor"
+  device_location: workshop
+  # Safety limits
+  max_current: "15"  # Amps
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+
+esp8266:
+  board: esp01_1m
+
+logger:
+  level: INFO
+  baud_rate: 0  # Disable serial logging (UART used by CSE7766)
+
+ota:
+  platform: esphome
+  password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "${device_name} Fallback"
+    password: !secret fallback_password
+
+mqtt:
+  broker: !secret mqtt_broker
+  username: !secret mqtt_username
+  password: !secret mqtt_password
+  topic_prefix: ${device_location}/${device_name}
+  birth_message:
+    topic: ${device_location}/${device_name}/status
+    payload: online
+    retain: true
+  will_message:
+    topic: ${device_location}/${device_name}/status
+    payload: offline
+    retain: true
+
+status_led:
+  pin:
+    number: GPIO13
+    inverted: true
+
+# UART for CSE7766 power monitoring chip
+uart:
+  rx_pin: RX
+  baud_rate: 4800
+
+# Power monitoring
+sensor:
+  - platform: cse7766
+    current:
+      name: "${friendly_name} Current"
+      id: current_sensor
+      unit_of_measurement: A
+      accuracy_decimals: 2
+      filters:
+        - throttle: 10s
+      on_value_range:
+        - above: ${max_current}
+          then:
+            - switch.turn_off: relay
+            - logger.log:
+                level: WARN
+                format: "Overcurrent protection triggered: %.2f A"
+                args: ['x']
+
+    voltage:
+      name: "${friendly_name} Voltage"
+      unit_of_measurement: V
+      accuracy_decimals: 1
+      filters:
+        - throttle: 10s
+
+    power:
+      name: "${friendly_name} Power"
+      id: power_sensor
+      unit_of_measurement: W
+      accuracy_decimals: 1
+      filters:
+        - throttle: 10s
+
+    energy:
+      name: "${friendly_name} Energy"
+      unit_of_measurement: kWh
+      accuracy_decimals: 3
+      filters:
+        - throttle: 60s
+
+  - platform: wifi_signal
+    name: "${friendly_name} WiFi Signal"
+    update_interval: 60s
+
+  - platform: uptime
+    name: "${friendly_name} Uptime"
+    update_interval: 60s
+
+# Relay control
+switch:
+  - platform: gpio
+    name: "${friendly_name}"
+    pin: GPIO12
+    id: relay
+    restore_mode: RESTORE_DEFAULT_OFF
+
+binary_sensor:
+  - platform: gpio
+    pin:
+      number: GPIO0
+      mode: INPUT_PULLUP
+      inverted: true
+    name: "${friendly_name} Button"
+    internal: true
+    on_press:
+      - switch.toggle: relay
+
+text_sensor:
+  - platform: version
+    name: "${friendly_name} ESPHome Version"

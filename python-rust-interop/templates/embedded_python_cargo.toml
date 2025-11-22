@@ -1,0 +1,44 @@
+# Cargo.toml template for embedding Python in Rust
+#
+# This configuration is suitable for:
+# - FMU development with Python models
+# - CLI tools that need Python scripting
+# - Applications bundling Python dependencies
+
+[package]
+name = "my_embedded_python"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+# PyO3 for Python embedding
+# Use "auto-initialize" for standalone executables
+# Use "abi3-py38" for stable ABI (optional, see SKILL.md for tradeoffs)
+pyo3 = { version = "0.21", features = ["auto-initialize"] }
+
+# For bundling Python packages at compile time (optional)
+include_dir = { version = "0.7", features = ["glob"] }
+
+# For extracting bundled files at runtime
+tempfile = "3"
+
+# Error handling
+anyhow = "1"
+thiserror = "1"
+
+[build-dependencies]
+# Optional: for build-time Python operations
+pyo3-build-config = "0.21"
+
+# For handling Python venv during build
+# fs_extra = "1"
+
+[features]
+default = []
+# Enable for stable ABI (single binary for Python 3.8+)
+abi3 = ["pyo3/abi3-py38"]
+
+# Optimization for release builds
+[profile.release]
+lto = true
+codegen-units = 1
